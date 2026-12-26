@@ -1,7 +1,16 @@
 {
   "BucketBaseName": "event-announcement",
-  "ProjectName": "proj-ztc",
+  "SnsTopicBaseName": "event-announcement-topic",
+  "ProjectName": "ztc-proj",
   "Environment": "devl",
   "KmsKey": "SB-KMS",
+  "KmsKeyArn": "",
+  "SnsSubscriptionLambdaBaseName": "sns-subscription",
+  "EventCreationLambdaBaseName": "event-creation",
+  "ApiBaseName": "events-api",
+  "LambdaRuntime": "python3.12",
+  "DomainName": "aws-projects.space",
+  "ApiSubDomainName": "events-announcement-api",
+  "HostedZoneId": "Z0019965XN60B1DQFBPF",
   "CiSuffix": ""
 }

@@ -29,40 +29,41 @@ An automated receipt processing pipeline that ingests receipt images/PDFs, extra
 
 ``` mermaid
 flowchart LR
-    User["👤 User"] -->|Uploads receipt| S3
+    Visitor["👤 Visitor"] -->|HTTPS| CloudFront["🌐 CloudFront (OAC)"]
+    CloudFront --> WebsiteBucket["📦 Website S3 Bucket"]
+
+    Client["👤 API Client"] -->|HTTPS| Domain["🔗 api.aws-projects.site"]
 
     subgraph AWS["AWS Cloud"]
-        S3["📦 Amazon S3"]
-        Lambda["⚙️ AWS Lambda"]
-        Textract["🔍 Amazon Textract"]
-        DynamoDB["💾 Amazon DynamoDB"]
-        SES["📧 Amazon SES"]
-
-        S3 -->|"2. Trigger"| Lambda
-        Lambda -->|"3. Process"| Textract
-        Textract -->|"4. Data"| Lambda
-        Lambda -->|"5. Store"| DynamoDB
-        Lambda -->|"6. Notify"| SES
+        Domain --> Stage["🚪 API Gateway REST API<br/>v1 stage"]
+        Stage -->|"POST /subscribe"| SubLambda["⚙️ SNS Subscription Lambda"]
+        Stage -->|"POST /create-event"| CreateLambda["⚙️ Event Creation Lambda"]
+        CreateLambda -->|"Publish announcement"| SNS["📣 SNS Topic"]
+        SubLambda -->|"Manage subscriptions"| SNS
+        SubLambda -.->|"Logs"| SubLogs["📝 CloudWatch Log Group"]
+        CreateLambda -.->|"Logs"| CreateLogs["📝 CloudWatch Log Group"]
     end
 
-    SES -->|Email notification| User
-
-    style User fill:#e1f5ff
-    style S3 fill:#fff3e0
-    style Lambda fill:#f3e5f5
-    style Textract fill:#f3e5f5
-    style DynamoDB fill:#e8f5e9
-    style SES fill:#fce4ec
+    style Visitor fill:#e1f5ff
+    style Client fill:#e1f5ff
+    style CloudFront fill:#fff3e0
+    style WebsiteBucket fill:#fff3e0
+    style Stage fill:#f3e5f5
+    style SubLambda fill:#f3e5f5
+    style CreateLambda fill:#f3e5f5
+    style SNS fill:#fce4ec
 ```
 
-### Steps
+### Components
 
-1. The user uploads a receipt to S3.
-2. The S3 upload triggers the Lambda function.
-3. Lambda invokes Amazon Textract to extract data from the receipt.
-4. Textract returns structured data to Lambda.
-5. Lambda stores the processed data in the DynamoDB table.
-6. Lambda uses Amazon SES to send an email notification to the user.
+1. **Website:** a versioned, encrypted S3 bucket serves the static site through a CloudFront distribution that uses Origin Access Control.
+2. **Event announcements:** `POST /create-event` on the REST API invokes the Event Creation Lambda, which publishes to the SNS topic.
+3. **Subscriptions:** `POST /subscribe` invokes the SNS Subscription Lambda, which manages subscriptions to the topic.
+4. **API:** the REST API is deployed to the `v1` stage and served from the custom domain `api.aws-projects.site`, with an ACM certificate and a Route 53 record.
+5. **Permissions:** each Lambda has its own IAM execution role, scoped to its log group, the SNS topic, and the Lambda basic execution policy.
+6. **Logging:** each Lambda writes to its own CloudWatch log group.
+
+The Lambda code is still placeholder boilerplate, so the flows above describe what the templates wire together, not the business logic.
 
 ---
 
@@ -70,12 +71,18 @@ flowchart LR
 
 | Component | Purpose | Status |
 | --- | --- | --- |
-| **S3 Bucket** | Stores receipt images/PDFs with versioning & encryption | ✅ Complete |
-| **DynamoDB Table** | Stores extracted receipt metadata | ✅ Complete |
-| **Lambda Function** | Orchestrates receipt processing workflow | ✅ Complete |
-| **Textract Integration** | Extracts text/data from receipts | ✅ Complete |
-| **SES Notifications** | Sends email with extracted details | ✅ Complete |
-| **IAM Roles & Policies** | Cross-service permissions | ✅ Complete |
+| **Website S3 Bucket** | Versioned, encrypted bucket that hosts the static site | ✅ Template written |
+| **CloudFront Distribution** | Serves the website over HTTPS with Origin Access Control | ✅ Template written |
+| **SNS Topic** | Carries event announcements | ✅ Template written |
+| **Event Creation Lambda** | Handles `POST /create-event` and publishes announcements | 🚧 Placeholder code |
+| **SNS Subscription Lambda** | Handles `POST /subscribe` and manages topic subscriptions | 🚧 Placeholder code |
+| **Lambda IAM Roles** | Per-function execution roles scoped to their log group, SNS topic, and KMS key | ✅ Template written |
+| **CloudWatch Log Groups** | Per-function logs with retention | ✅ Template written |
+| **REST API** | Events API with the `subscribe` and `create-event` methods | ✅ Template written |
+| **Deployment Stage** | `v1` stage for the REST API | ✅ Template written |
+| **Custom Domain** | `api.aws-projects.site` with an ACM certificate and Route 53 record | ✅ Template written |
+
+Nothing has been validated with `aws cloudformation validate-template` or deployed yet. The Lambda functions run boilerplate code until the business logic is added.
 
 ---
 
@@ -154,17 +161,23 @@ flowchart LR
 
 ## Next Steps
 
-1. Create Lambda function CloudFormation template
-2. Integrate Amazon Textract for OCR
-3. Configure SES for email notifications
-4. Define IAM roles and cross-service policies
-5. Set up DynamoDB Streams to Lambda integration
+1. Validate every template with `aws cloudformation validate-template` and `cfn-lint`.
+2. Confirm the nested templates in the templates bucket match the versions this stack references. The IAM role template on `main` differs from the one on the feature branch, and the stack needs the feature-branch version.
+3. Replace the placeholder Lambda code with the event creation and subscription logic, and set the `S3Bucket` and `S3Key` inputs so the functions deploy real code.
+4. Decide how subscribers are notified when an announcement is published, such as email or SMS endpoints on the SNS topic.
+5. Deploy to `devl` and check the custom domain certificate validation, the Route 53 record, and the `v1` invoke URL.
 
 ---
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+---
+
+## Credits
+
+This project is an implementation of Lucy Wang's **Zero to Cloud Intermediate AWS Cloud Projects: Complete Step-by-step Guide** project, **[Build an Event Announcement System using SNS, Lambda and API Gateway](https://learn.zerotocloud.co/courses/2755948/lectures/60504279)**.
 
 ---
 

@@ -21,7 +21,31 @@ Metadata:
           default: "Encryption Configuration"
         Parameters:
           - KmsKey
-          - EnableBucketKey
+          - KmsKeyArn
+      - Label:
+          default: "SNS Topic Configuration"
+        Parameters:
+          - SnsTopicBaseName
+      - Label:
+          default: "Lambda Log Group Configuration"
+        Parameters:
+          - SnsSubscriptionLambdaBaseName
+          - EventCreationLambdaBaseName
+      - Label:
+          default: "API Gateway Configuration"
+        Parameters:
+          - ApiBaseName
+          - EndpointConfigurationType
+      - Label:
+          default: "Lambda Function Configuration"
+        Parameters:
+          - LambdaRuntime
+      - Label:
+          default: "Custom Domain Configuration"
+        Parameters:
+          - DomainName
+          - ApiSubDomainName
+          - HostedZoneId
       - Label:
           default: "Advanced Configuration"
         Parameters:
@@ -37,8 +61,26 @@ Metadata:
         default: "Environment"
       KmsKey:
         default: "KMS Key (ARN / Alias)"
-      EnableBucketKey:
-        default: "Enable S3 Bucket Key"
+      SnsTopicBaseName:
+        default: "SNS Topic Base Name"
+      KmsKeyArn:
+        default: "KMS Key ARN for Log Groups"
+      SnsSubscriptionLambdaBaseName:
+        default: "SNS Subscription Lambda Base Name"
+      EventCreationLambdaBaseName:
+        default: "Event Creation Lambda Base Name"
+      ApiBaseName:
+        default: "API Base Name"
+      EndpointConfigurationType:
+        default: "Endpoint Configuration Type"
+      LambdaRuntime:
+        default: "Lambda Runtime"
+      DomainName:
+        default: "Base Domain Name"
+      ApiSubDomainName:
+        default: "API Subdomain Name"
+      HostedZoneId:
+        default: "Route 53 Hosted Zone ID"
       CiSuffix:
         default: "CI Suffix"
 
@@ -54,7 +96,7 @@ Parameters:
 
   ProjectName:
     Type: String
-    Default: "proj-ztc"
+    Default: "ztc-proj"
     Description: "Project name to use as a bucket prefix"
     MinLength: 1
     MaxLength: 20
@@ -77,13 +119,79 @@ Parameters:
     ConstraintDescription: "KMS Key can be a key name (e.g., my-key, auto-converted to alias/my-key), a KMS key alias (e.g., alias/my-key), or a full KMS key ARN (e.g., arn:aws:kms:region:account:key/key-id), or leave empty for no KMS encryption"
     Description: "Optional KMS Key for S3 bucket encryption. Accepts: key name (my-key), alias (alias/my-key), or ARN (arn:aws:kms:region:account:key/key-id). Plain key names are auto-converted to aliases."
 
-  EnableBucketKey:
+  SnsTopicBaseName:
     Type: String
-    Default: "false"
-    AllowedValues:
-      - "true"
-      - "false"
-    Description: "Enable S3 Bucket Key for KMS encryption cost optimization (only applicable when KmsKey is provided)"
+    Default: "event-announcement-topic"
+    Description: "Base name for the SNS topic (project, environment, and region are prefixed/appended)"
+    MinLength: 1
+    MaxLength: 60
+    AllowedPattern: "^[a-zA-Z0-9_-]+$"
+    ConstraintDescription: "SNS topic base name must contain only letters, numbers, hyphens, and underscores"
+
+  SnsSubscriptionLambdaBaseName:
+    Type: String
+    Default: "sns-subscription"
+    Description: "Base name for the SNS subscription Lambda log group (project, environment, and region are prefixed/appended)"
+    MinLength: 1
+    MaxLength: 40
+    AllowedPattern: "^[a-z0-9-]+$"
+    ConstraintDescription: "Lambda base name must be lowercase letters, numbers, and hyphens only"
+
+  EventCreationLambdaBaseName:
+    Type: String
+    Default: "event-creation"
+    Description: "Base name for the event creation Lambda log group (project, environment, and region are prefixed/appended)"
+    MinLength: 1
+    MaxLength: 40
+    AllowedPattern: "^[a-z0-9-]+$"
+    ConstraintDescription: "Lambda base name must be lowercase letters, numbers, and hyphens only"
+
+  LambdaRuntime:
+    Type: String
+    Default: "python3.12"
+    AllowedValues: ["python3.13", "python3.12", "nodejs24.x"]
+    Description: "Runtime for the Lambda functions"
+
+  DomainName:
+    Type: String
+    Default: "aws-projects.space"
+    AllowedPattern: "^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$"
+    ConstraintDescription: "Must be a valid domain name, for example example.com"
+    Description: "Base domain name that the API subdomain is created under. Must be the name of the Route 53 hosted zone."
+
+  ApiSubDomainName:
+    Type: String
+    Default: "events-announcement-api"
+    AllowedPattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+    ConstraintDescription: "Subdomain label must be letters, numbers, and hyphens, and must not start or end with a hyphen"
+    Description: "Subdomain label for the API. The custom domain is <ApiSubDomainName>.<DomainName>."
+
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Default: "Z0019965XN60B1DQFBPF"
+    Description: "Public Route 53 hosted zone for DomainName, used to validate the ACM certificate and create the domain alias record"
+
+  KmsKeyArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^(arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-zA-Z0-9-]+)?$"
+    ConstraintDescription: "Must be a KMS key ARN (arn:aws:kms:region:account:key/key-id) or left empty for AWS-managed encryption"
+    Description: "Optional KMS key ARN used to encrypt the Lambda log groups. Leave empty for AWS-managed encryption."
+
+  ApiBaseName:
+    Type: String
+    Default: "events-api"
+    Description: "Base name for the REST API (project, environment, and region are prefixed/appended)"
+    MinLength: 1
+    MaxLength: 40
+    AllowedPattern: "^[a-z0-9.-]+$"
+    ConstraintDescription: "API base name must be lowercase letters, numbers, hyphens, and dots only"
+
+  EndpointConfigurationType:
+    Type: String
+    Default: "REGIONAL"
+    AllowedValues: ["REGIONAL", "EDGE", "PRIVATE"]
+    Description: "API Gateway endpoint type"
 
   Environment:
     Type: String
@@ -95,8 +203,12 @@ Parameters:
     Default: ""
     Description: "Optional CI suffix to append to the bucket name"
 
+Conditions:
+  HasCiSuffix: !Not [!Equals [!Ref CiSuffix, ""]]
+  HasCWLogGroupKmsKey: !Not [!Equals [!Ref KmsKeyArn, ""]]
+
 Resources:
-  S3BucketNestedStack:
+  WebsiteS3Bucket:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -113,8 +225,9 @@ Resources:
         ProjectName: !Ref ProjectName
         BucketBaseName: !Ref BucketBaseName
         KmsKey: !Ref KmsKey
-        EnableBucketKey: !Ref EnableBucketKey
+        EnableBucketKey: "false"
         Environment: !Ref Environment
+        WebsiteConfiguration: "true"
         CiSuffix: !Ref CiSuffix
       Tags:
         - Key: ManagedBy
@@ -122,27 +235,625 @@ Resources:
         - Key: NestedStackPurpose
           Value: S3BucketCreation
 
+  CloudFrontDistribution:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested CloudFront template to create an OAC-secured CloudFront distribution in front of the S3 website bucket"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create CloudFront distributions and update the origin bucket policy"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-cloudfront-distribution/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        DistributionBaseName: !Sub "${BucketBaseName}-cdn"
+        Environment: !Ref Environment
+        Description: !Sub "CloudFront distribution for ${BucketBaseName} website."
+        OriginBucketName: !GetAtt WebsiteS3Bucket.Outputs.S3BucketName
+        OriginBucketRegion: !Ref AWS::Region
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: ManagedBy
+          Value: RootStack
+        - Key: NestedStackPurpose
+          Value: CloudFrontDistribution
+
+  SnsTopic:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested SNS topic template to create a Standard SNS topic for event announcements"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create SNS topics"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-sns-topic/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        SnsTopicBaseName: !Ref SnsTopicBaseName
+        Environment: !Ref Environment
+        TopicType: Standard
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: ManagedBy
+          Value: RootStack
+        - Key: NestedStackPurpose
+          Value: SnsTopicCreation
+
+  SnsSubscriptionLambdaCWLogGroup:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested CloudWatch Logs CloudFormation template to create a log group for the SNS subscription Lambda function"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create CloudWatch Logs resources"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-cloudwatch-log-group/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        CustomLogGroupName: !If
+          - HasCiSuffix
+          - !Sub "/aws/lambda/${ProjectName}-${SnsSubscriptionLambdaBaseName}-${Environment}-${AWS::Region}-${CiSuffix}"
+          - !Sub "/aws/lambda/${ProjectName}-${SnsSubscriptionLambdaBaseName}-${Environment}-${AWS::Region}"
+        RetentionInDays: 14
+        KmsKeyIdOrAlias: !If [HasCWLogGroupKmsKey, !Ref KmsKeyArn, ""]
+        Environment: !Ref Environment
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaLogGroup
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  EventCreationLambdaCWLogGroup:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested CloudWatch Logs CloudFormation template to create a log group for the event creation Lambda function"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create CloudWatch Logs resources"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-cloudwatch-log-group/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        CustomLogGroupName: !If
+          - HasCiSuffix
+          - !Sub "/aws/lambda/${ProjectName}-${EventCreationLambdaBaseName}-${Environment}-${AWS::Region}-${CiSuffix}"
+          - !Sub "/aws/lambda/${ProjectName}-${EventCreationLambdaBaseName}-${Environment}-${AWS::Region}"
+        RetentionInDays: 14
+        KmsKeyIdOrAlias: !If [HasCWLogGroupKmsKey, !Ref KmsKeyArn, ""]
+        Environment: !Ref Environment
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaLogGroup
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  SnsSubscriptionLambdaIAMRole:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested IAM role CloudFormation template to create an execution role for the SNS subscription Lambda function with permissions for S3, Textract, SES, KMS, and CloudWatch Logs"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create IAM roles and inline policies"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-iam-roles-policies/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        RoleName: !Sub "${SnsSubscriptionLambdaBaseName}-role"
+        Environment: !Ref Environment
+        AssumeRolePrincipal: "lambda.amazonaws.com"
+        EnableLambdaBasicExecutionPolicy: "true"
+        LambdaBasicExecutionLogGroupArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-${SnsSubscriptionLambdaBaseName}-${Environment}-${AWS::Region}*:*"
+        EnableKMSPolicy: !If [HasCWLogGroupKmsKey, "true", "false"]
+        KMSKeyArn: !Ref KmsKeyArn
+        EnableSNSPolicy: "true"
+        SNSTopicArn: !GetAtt SnsTopic.Outputs.TopicArn
+        EnableSESPolicy: "true"
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaExecutionRole
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  EventCreationLambdaIAMRole:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested IAM role CloudFormation template to create an execution role for the event creation Lambda function with permissions for S3, Textract, SES, KMS, and CloudWatch Logs"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create IAM roles and inline policies"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-iam-roles-policies/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        RoleName: !Sub "${EventCreationLambdaBaseName}-role"
+        Environment: !Ref Environment
+        AssumeRolePrincipal: "lambda.amazonaws.com"
+        EnableLambdaBasicExecutionPolicy: "true"
+        LambdaBasicExecutionLogGroupArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-${EventCreationLambdaBaseName}-${Environment}-${AWS::Region}*:*"
+        EnableKMSPolicy: !If [HasCWLogGroupKmsKey, "true", "false"]
+        KMSKeyArn: !Ref KmsKeyArn
+        S3BucketArn: !GetAtt WebsiteS3Bucket.Outputs.S3BucketArn
+        EnableSESPolicy: "true"
+        EnableS3ReadWritePolicy: "true"
+        EnableSNSPolicy: "true"
+        SNSTopicArn: !GetAtt SnsTopic.Outputs.TopicArn
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaExecutionRole
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  SnsSubscriptionLambdaFunction:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested Lambda function CloudFormation template to create the SNS subscription function using the IAM execution role and log group created by the other nested stacks"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create Lambda functions"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-lambda-function/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        LambdaFunctionBaseName: !Ref SnsSubscriptionLambdaBaseName
+        LambdaFunctionDescription: "Handles SNS subscription events for the event announcement system, such as subscription requests and confirmations."
+        Environment: !Ref Environment
+        Runtime: !Ref LambdaRuntime
+        Handler: "index.handler"
+        MemorySize: "256"
+        Timeout: "60"
+        IAMRoleArn: !GetAtt SnsSubscriptionLambdaIAMRole.Outputs.RoleArn
+        LambdaLogGroup: !GetAtt SnsSubscriptionLambdaCWLogGroup.Outputs.LogGroupName
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaFunction
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 10
+
+  EventCreationLambdaFunction:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested Lambda function CloudFormation template to create the event announcement function using the IAM execution role and log group created by the other nested stacks"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create Lambda functions"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-lambda-function/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        LambdaFunctionBaseName: !Ref EventCreationLambdaBaseName
+        LambdaFunctionDescription: "Creates event announcements and publishes them to the event announcement SNS topic."
+        Environment: !Ref Environment
+        Runtime: !Ref LambdaRuntime
+        Handler: "index.handler"
+        MemorySize: "256"
+        Timeout: "60"
+        IAMRoleArn: !GetAtt EventCreationLambdaIAMRole.Outputs.RoleArn
+        LambdaLogGroup: !GetAtt EventCreationLambdaCWLogGroup.Outputs.LogGroupName
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: LambdaFunction
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 10
+
+  EventsRestApi:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway REST API CloudFormation template to create the REST API for the events application"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway REST APIs"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-rest-api/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        ApiBaseName: !Ref ApiBaseName
+        ApiDescription: "REST API for the event announcement system, providing endpoints for creating and managing event announcements."
+        EndpointConfigurationType: !Ref EndpointConfigurationType
+        CreateRestApi: "true"
+        Environment: !Ref Environment
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApi
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  SubscribeApiResource:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway resource CloudFormation template to add the subscribe path under the events REST API root"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway resources"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-resource/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "subscribe"
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+        ParentId: !GetAtt EventsRestApi.Outputs.RestApiRootResourceId
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create a second REST API
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiResource
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  CreateEventApiResource:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway resource CloudFormation template to add the create-event path under the events REST API root"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway resources"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-resource/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "create-event"
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+        ParentId: !GetAtt EventsRestApi.Outputs.RestApiRootResourceId
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create a second REST API
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiResource
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  SubscribeApiMethod:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway method CloudFormation template to add a POST method on the subscribe resource, integrated with the SnsSubscriptionLambdaFunction Lambda function through AWS_PROXY"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway methods and Lambda permissions"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-method/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "subscribe"
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+        ParentId: !GetAtt EventsRestApi.Outputs.RestApiRootResourceId
+        ExistingResourceId: !GetAtt SubscribeApiResource.Outputs.RestApiResourceId
+        RoutePath: "subscribe"
+        HttpMethod: "POST"
+        AuthorizationType: "NONE"
+        LambdaFunctionArn: !GetAtt SnsSubscriptionLambdaFunction.Outputs.FunctionArn
+        IntegrationType: "AWS_PROXY"
+        IntegrationHttpMethod: "POST"
+        EnableCors: "true"
+        EnableDefault4xxCors: "true"
+        EnableDefault5xxCors: "true"
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create its own API and Lambda
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiMethod
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  CreateEventApiMethod:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway method CloudFormation template to add a POST method on the create-event resource, integrated with the EventCreationLambdaFunction Lambda function through AWS_PROXY"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway methods and Lambda permissions"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-method/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "create-event"
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+        ParentId: !GetAtt EventsRestApi.Outputs.RestApiRootResourceId
+        ExistingResourceId: !GetAtt CreateEventApiResource.Outputs.RestApiResourceId
+        RoutePath: "create-event"
+        HttpMethod: "POST"
+        AuthorizationType: "NONE"
+        LambdaFunctionArn: !GetAtt EventCreationLambdaFunction.Outputs.FunctionArn
+        IntegrationType: "AWS_PROXY"
+        IntegrationHttpMethod: "POST"
+        EnableCors: "true"
+        EnableDefault4xxCors: "true"
+        EnableDefault5xxCors: "true"
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create its own API and Lambda
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiMethod
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  ApiDeploymentStage:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - SubscribeApiMethod
+      - CreateEventApiMethod
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested deployment stage CloudFormation template to deploy the events REST API and create the stage that serves the event endpoints. Runs after the method stacks so the deployment includes the subscribe and create-event methods."
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway deployments and stages"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-deployment-stage/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create its own REST API
+        CiSuffix: ""
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+        StageName: "v1"
+        StageDescription: "Events API Stage - version 1"
+        MethodsDependencyVersion: "v1"
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiDeployment
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  ApiCustomDomain:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - ApiDeploymentStage
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway custom domain CloudFormation template to create the ACM certificate, regional custom domain, base path mapping to the v1 stage of the events REST API, and Route 53 alias record for the API subdomain"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create ACM certificates, API Gateway domain names, and Route 53 records"
+          - "The v1 stage must exist before the base path mapping is created (DependsOn ApiDeploymentStage)"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-custom-domain/template.yaml"
+      Parameters:
+        DomainName: !Ref DomainName
+        SubDomainName: !Ref ApiSubDomainName
+        HostedZoneId: !Ref HostedZoneId
+        StageName: "v1"
+        ResourcePathPart: "get-definition"
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create a second REST API
+        CiSuffix: ""
+        RestApiId: !GetAtt EventsRestApi.Outputs.RestApiId
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: EventsApiCustomDomain
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 15
+
 Outputs:
-  NestedStackId:
-    Description: "ID of the nested stack"
-    Value: !Ref S3BucketNestedStack
-    Export:
-      Name: !Sub "${AWS::StackName}-NestedStackId"
-
-  S3BucketName:
+  WebsiteS3BucketName:
     Description: "Name of the S3 bucket created by the nested stack"
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketName
-    Export:
-      Name: !Sub "${AWS::StackName}-BucketName"
+    Value: !GetAtt WebsiteS3Bucket.Outputs.S3BucketName
 
-  S3BucketArn:
+  WebsiteS3BucketArn:
     Description: "ARN of the S3 bucket created by the nested stack"
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketArn
-    Export:
-      Name: !Sub "${AWS::StackName}-BucketArn"
+    Value: !GetAtt WebsiteS3Bucket.Outputs.S3BucketArn
 
-  NestedStackOutputs:
+  WebsiteS3BucketOutputs:
     Description: "All outputs from the nested stack"
     Value: !Sub |
-      BucketName: ${S3BucketNestedStack.Outputs.S3BucketName}
-      BucketArn: ${S3BucketNestedStack.Outputs.S3BucketArn}
+      BucketName: ${WebsiteS3Bucket.Outputs.S3BucketName}
+      BucketArn: ${WebsiteS3Bucket.Outputs.S3BucketArn}
+
+  CloudFrontDistributionId:
+    Description: "ID of the CloudFront distribution created by the nested stack"
+    Value: !GetAtt CloudFrontDistribution.Outputs.DistributionId
+
+  CloudFrontDistributionDomainName:
+    Description: "Domain name of the CloudFront distribution created by the nested stack"
+    Value: !GetAtt CloudFrontDistribution.Outputs.DistributionDomainName
+
+  SnsTopicArn:
+    Description: "ARN of the SNS topic created by the nested stack"
+    Value: !GetAtt SnsTopic.Outputs.TopicArn
+
+  SnsTopicName:
+    Description: "Name of the SNS topic created by the nested stack"
+    Value: !GetAtt SnsTopic.Outputs.TopicName
+
+  SnsTopicCrossAccountPolicyApplied:
+    Description: "Whether a cross-account policy was applied to the SNS topic"
+    Value: !GetAtt SnsTopic.Outputs.CrossAccountPolicyApplied
+
+  SnsSubscriptionLambdaCWLogGroupName:
+    Description: "Name of the SNS subscription Lambda log group created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaCWLogGroup.Outputs.LogGroupName
+
+  SnsSubscriptionLambdaCWLogGroupArn:
+    Description: "ARN of the SNS subscription Lambda log group created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaCWLogGroup.Outputs.LogGroupArn
+
+  SnsSubscriptionLambdaCWLogGroupPath:
+    Description: "Full path of the SNS subscription Lambda log group created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaCWLogGroup.Outputs.LogGroupPath
+
+  SnsSubscriptionLambdaCWLogGroupRetentionInDays:
+    Description: "Retention period in days of the SNS subscription Lambda log group"
+    Value: !GetAtt SnsSubscriptionLambdaCWLogGroup.Outputs.RetentionInDays
+
+  EventCreationLambdaCWLogGroupName:
+    Description: "Name of the event creation Lambda log group created by the nested stack"
+    Value: !GetAtt EventCreationLambdaCWLogGroup.Outputs.LogGroupName
+
+  EventCreationLambdaCWLogGroupArn:
+    Description: "ARN of the event creation Lambda log group created by the nested stack"
+    Value: !GetAtt EventCreationLambdaCWLogGroup.Outputs.LogGroupArn
+
+  EventCreationLambdaCWLogGroupPath:
+    Description: "Full path of the event creation Lambda log group created by the nested stack"
+    Value: !GetAtt EventCreationLambdaCWLogGroup.Outputs.LogGroupPath
+
+  EventCreationLambdaCWLogGroupRetentionInDays:
+    Description: "Retention period in days of the event creation Lambda log group"
+    Value: !GetAtt EventCreationLambdaCWLogGroup.Outputs.RetentionInDays
+
+  SnsSubscriptionLambdaIAMRoleArn:
+    Description: "ARN of the SNS subscription Lambda execution role created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaIAMRole.Outputs.RoleArn
+
+  SnsSubscriptionLambdaIAMRoleName:
+    Description: "Name of the SNS subscription Lambda execution role created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaIAMRole.Outputs.RoleName
+
+  EventCreationLambdaIAMRoleArn:
+    Description: "ARN of the event creation Lambda execution role created by the nested stack"
+    Value: !GetAtt EventCreationLambdaIAMRole.Outputs.RoleArn
+
+  EventCreationLambdaIAMRoleName:
+    Description: "Name of the event creation Lambda execution role created by the nested stack"
+    Value: !GetAtt EventCreationLambdaIAMRole.Outputs.RoleName
+
+  SnsSubscriptionLambdaFunctionArn:
+    Description: "ARN of the SNS subscription Lambda function created by the nested stack"
+    Value: !GetAtt SnsSubscriptionLambdaFunction.Outputs.FunctionArn
+
+  EventCreationLambdaFunctionArn:
+    Description: "ARN of the event creation Lambda function created by the nested stack"
+    Value: !GetAtt EventCreationLambdaFunction.Outputs.FunctionArn
+
+  EventsRestApiId:
+    Description: "ID of the events REST API created by the nested stack"
+    Value: !GetAtt EventsRestApi.Outputs.RestApiId
+
+  EventsRestApiRootResourceId:
+    Description: "ID of the root resource of the events REST API"
+    Value: !GetAtt EventsRestApi.Outputs.RestApiRootResourceId
+
+  ApiDeploymentStageInvokeUrl:
+    Description: "Invoke URL of the events API v1 stage"
+    Value: !GetAtt ApiDeploymentStage.Outputs.InvokeUrl
