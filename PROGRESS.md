@@ -13,6 +13,7 @@
 - [x] API Methods
 - [x] API Stage and Deploy
 - [x] API Custom Domain
+- [x] Deploy website workflow
 
 ## Pending
 
@@ -20,5 +21,4 @@
 - [ ] Update README
 - [ ] API Mapping Template
 - [ ] Lambda Code
-- [ ] Deploy website workflow
 - [ ] Deploy the stack and test
